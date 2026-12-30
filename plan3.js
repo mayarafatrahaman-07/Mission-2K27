@@ -48,4 +48,87 @@
     let h = `<h1>50-Day Plan</h1><p class="sm mut">${total} of ${base.length} plan tasks done</p>
       <div class="row" style="margin-top:12px"><button class="btn ic" data-act="plDay" data-v="${plus(d, -1)}" ${d <= START ? 'disabled' : ''} aria-label="Previous day">${ic('left')}</button><div class="f1" style="text-align:center"><b>Day ${n} · ${long(d)}</b><div class="xs mut">${esc(P[n - 1][0])}${d === t ? ' · today' : ''}</div></div><button class="btn ic" data-act="plDay" data-v="${plus(d, 1)}" ${d >= LAST ? 'disabled' : ''} aria-label="Next day">${ic('right')}</button></div>
       <div class="bar" style="margin:12px 0"><i style="width:${l.length ? Math.round(done / l.length * 100) : 0}%"></i></div>`;
-    if (!p().init && pe.length) h += `<div class="card glow" style="--c:var(--pur);margin-bottom:12px"><b>Did you finish the days before today?</b><p class="sm mut" style="margin:4px 0 10px">The plan started on 28 Dec. ${pe.length} earlier tasks are not ticked.</p><div class="wrap"><button class="btn s pri" data-act="plPast" data-v="1">Yes, tick them all</button><button class="btn s" data-act="plPast" data-v="">No, keep them pending</button></div></di
+    if (!p().init && pe.length) h += `<div class="card glow" style="--c:var(--pur);margin-bottom:12px"><b>Did you finish the days before today?</b><p class="sm mut" style="margin:4px 0 10px">The plan started on 28 Dec. ${pe.length} earlier tasks are not ticked.</p><div class="wrap"><button class="btn s pri" data-act="plPast" data-v="1">Yes, tick them all</button><button class="btn s" data-act="plPast" data-v="">No, keep them pending</button></div></div>`;
+    h += l.length ? `<div class="stack">${l.map(card).join('')}</div>` : none('No tasks on this day.');
+    h += `<button class="btn w" style="margin-top:10px" data-act="plAdd">${ic('plus')}Add my own task</button>`;
+    h += sec('Pending', pe.length ? `<button class="btn s pri" data-act="plSmart">Reschedule</button>` : '');
+    h += pe.length ? `<div class="stack">${pe.slice(0, 8).map(card).join('')}</div>${pe.length > 8 ? `<p class="xs mut" style="margin-top:8px">and ${pe.length - 8} more</p>` : ''}` : none('Nothing pending. Missed tasks collect here and are never deleted.');
+    h += sec('Timetable', `<button class="chip" aria-pressed="${tu}" data-act="plTu" data-v="${d}">Tuition day</button>`);
+    h += `<div class="card stack">${TIME.map(r => `<div><b class="sm mono">${r[0]}</b><div class="sm mut">${tu && r[2] !== 'Same' ? r[1] + '<br><span style="color:var(--gold)">Tuition: ' + r[2] + '</span>' : r[1]}</div></div>`).join('')}</div>`;
+    h += sec('All 50 days') + `<div class="card"><div class="cal">${P.map((_, i) => {
+      const q = plus(START, i), a = onDay(q), k = a.filter(isDone).length, full = a.length && k === a.length;
+      return `<button class="${full ? 'l3' : k ? 'l1' : 'l0'} ${q === d ? 'sel' : ''}" style="${q < t && !full && q !== d ? 'border-color:var(--rose)' : ''}" aria-label="Day ${i + 1}, ${k} of ${a.length} done" data-act="plDay" data-v="${q}">${i + 1}</button>`;
+    }).join('')}</div><p class="xs mut" style="margin-top:9px">Green is complete. A red outline has pending work.</p></div>`;
+    if (Object.keys(p().m).length) h += `<button class="btn w" style="margin-top:12px" data-act="plRestore">Restore original schedule</button>`;
+    return h;
+  };
+
+  Object.assign(A, {
+    plDay({ v }) { ui.pd = clamp(v); render(); scrollTo(0, 0); },
+    plTick({ id }) {
+      const o = byId(id); if (!o) return;
+      if (p().d[id]) { delete p().d[id]; touch(-1); save(); return render(); }
+      if (isDone(o)) return toast('This test already has a score logged');
+      p().d[id] = today(); touch(1); save(); render();
+      const l = onDay(dateOf(o));
+      if (l.every(isDone)) { toast('Day complete!'); burst(120); }
+      else if (o.f) { toast('Now tick its boxes in Syllabus to start revisions'); burst(40); }
+    },
+    plPast({ v }) { if (v) pending().forEach(o => p().d[o.id] = dateOf(o)); p().init = true; save(); render(); toast(v ? 'Earlier days ticked' : 'Kept as pending'); },
+    plTu({ v }) { if (p().tu[v]) delete p().tu[v]; else p().tu[v] = true; save(); render(); },
+    plAdd() { modal('Add my own task', `<form data-form="plAdd" class="stack">${fld('Task', '<input class="inp" name="t" maxlength="140" required>')}${fld('Date', `<input class="inp" type="date" name="date" required min="${START}" max="${LAST}" value="${ui.pd}">`)}<button class="btn pri">Add task</button></form>`); },
+    plMove({ id }) {
+      const o = byId(id); if (!o) return;
+      const from = today() > START ? today() : START;
+      modal('Move task', `<form data-form="plMove" class="stack"><input type="hidden" name="id" value="${o.id}"><p><b>${esc(o.t)}</b><br><span class="sm mut">${esc(o.x)}</span></p>${fld('New date', `<input class="inp" type="date" name="date" required min="${from}" max="${LAST}" value="${clamp(dateOf(o) < from ? from : plus(dateOf(o), 1))}">`)}<button class="btn pri">Move</button>${o.k === 'X' ? `<button type="button" class="btn bad" data-act="plDel" data-id="${o.id}">Delete my task</button>` : ''}</form>`);
+    },
+    plDel({ id }) { p().x = p().x.filter(o => o.id !== id); delete p().d[id]; delete p().m[id]; save(); closeM(); render(); toast('Task deleted'); },
+    plTest({ id }) {
+      const o = byId(id); if (!o) return;
+      if (!linked(o)) { S.tests.push(testOf(o)); save(); }
+      A.editTest({ id: 'plan-' + id });
+    },
+    plSmart() {
+      const pe = pending(), tests = pe.filter(o => o.k === 'T'), q = pe.filter(o => o.k !== 'T');
+      prop = [];
+      for (let d = plus(today(), 1); d <= LAST && prop.length < q.length; d = plus(d, 1)) if (onDay(d).filter(o => !isDone(o)).length < 6) prop.push([q[prop.length], d]);
+      const left = q.length - prop.length;
+      modal('Suggested reschedule', `<p class="sm mut">One extra task a day, in order. Your planned tasks, tests and revision dates stay where they are.</p><div class="stack" style="margin:14px 0">${prop.map(([o, d]) => `<div class="row"><div class="f1"><b class="sm">${esc(o.t)}</b><div class="xs mut">${esc(o.x)}</div></div><span class="tag">${nice(d)}</span></div>`).join('') || '<p>No pending study tasks to move.</p>'}</div>${left ? `<p class="sm" style="color:var(--rose);margin-bottom:12px">${left} tasks do not fit before 15 Feb. They stay in Pending.</p>` : ''}${tests.length ? `<p class="sm mut" style="margin-bottom:12px">${tests.length} missed test${tests.length > 1 ? 's' : ''} not moved. Pick a date yourself with Move.</p>` : ''}<div class="g2"><button class="btn" data-act="close">Cancel</button><button class="btn pri" data-act="plApply" ${prop.length ? '' : 'disabled'}>Apply</button></div>`);
+    },
+    plApply() { prop.forEach(([o, d]) => setDate(o, d)); const n = prop.length; prop = []; p().init = true; save(); closeM(); render(); toast(n + ' tasks rescheduled'); },
+    async plRestore() { if (await ask('Restore original schedule?', 'Every moved task goes back to its date in your PDF. Ticks and your own tasks stay.', 'Restore')) { tasks().forEach(o => { if (p().m[o.id]) setDate(o, o.orig); }); save(); render(); toast('Original schedule restored'); } },
+    async auto() {
+      const l = base.filter(o => o.k === 'T' && !linked(o));
+      if (!l.length) return toast('Your plan tests are already loaded');
+      if (!await ask('Load plan tests?', `This adds ${l.length} tests from your PDF with their dates. Unscored tests made by the old every-3rd-day button are removed.`, 'Load tests')) return;
+      S.tests = S.tests.filter(t => t.done || !/^(Bio \+ Chem|Physics) split$/.test(t.name)).concat(l.map(testOf));
+      save(); render(); toast(l.length + ' tests loaded');
+    }
+  });
+  let prop = [];
+  const testOf = o => ({ id: 'plan-' + o.id, type: 'split', name: (o.ty === 'bc' ? 'Bio + Chem: ' : 'Physics: ') + o.name, date: dateOf(o), done: false, max: o.ty === 'bc' ? 540 : 180, marks: 0, right: 0, wrong: 0, un: 0, chs: [], weak: '' });
+  F.plAdd = d => { if (!d.t.trim()) return toast('Type the task first'); p().x.push({ id: 'x' + uid(), date: d.date, t: d.t.trim() }); ui.pd = d.date; save(); closeM(); render(); toast('Task added'); };
+  F.plMove = d => { const o = byId(d.id); if (!o) return closeM(); setDate(o, d.date); save(); closeM(); render(); toast('Moved to ' + nice(d.date)); };
+
+  /* Home card, test button label, high-yield topics, safe copy of the plan */
+  const dash0 = V.dash, tests0 = V.tests, card0 = chCard, save0 = save;
+  V.dash = () => {
+    const d = clamp(today()), l = onDay(d), left = l.filter(o => !isDone(o)), pe = pending().length;
+    return `<div class="card glow" style="--c:var(--em);margin-bottom:10px"><div class="row"><div class="f1"><h2>Day ${diff(START, d) + 1} of 50</h2><div class="xs mut">${esc(P[diff(START, d)][0])} · ${l.length - left.length}/${l.length} done${pe ? ` · ${pe} pending` : ''}</div></div><button class="btn s" data-act="tab" data-v="plan">Open plan</button></div>${left.slice(0, 6).map(o => `<div class="row ${o.c ? CM[o.c].s : ''}" style="margin-top:12px"><button class="tick" aria-pressed="false" aria-label="Mark done: ${esc(o.t)}" data-act="plTick" data-id="${o.id}">${ic('check')}</button><div class="f1"><b class="sm">${esc(o.t)}</b><div class="xs mut">${esc(o.x)}</div></div></div>`).join('') || '<p class="sm mut" style="margin-top:10px">Everything for today is done.</p>'}</div>` + dash0().replace('listed 30 more', 'listed 28 more').replace('Mark 30 as done', 'Mark 28 as done');
+  };
+  V.tests = () => tests0().replace('Schedule a split test every 3rd day', 'Load test dates from my 50-day plan');
+  chCard = function (x) {
+    const h = card0(x), y = HYD[x.id];
+    if (ui.open !== x.id || !y) return h;
+    const [c, t] = y.split('|');
+    return h.replace('<div class="hr"></div>', () => `<div class="card" style="margin-top:12px;padding:11px"><div class="xs mut"><b>From your research bank</b> · 10-year questions: ${esc(c)}</div>${t ? `<div class="sm" style="margin-top:3px">${esc(t)}</div>` : ''}</div><div class="hr"></div>`);
+  };
+  save = function () { save0(); try { localStorage.setItem('owa_plan', JSON.stringify(S.plan)); } catch (e) {} };
+
+  ICON.cal = 'M5 5h14v15H5zM5 10h14M9 3v4M15 3v4';
+  TABS[0][1] = 'Home';
+  TABS.splice(1, 0, ['plan', 'Plan', 'cal']);
+  save(); render();
+  if (window.caches) caches.open('white-alpha-v1').then(c => c.addAll(['plan1.js', 'plan2.js', 'plan3.js'])).catch(() => {});
+  window.OWAP3 = 1;
+})(); // END OF plan3.js
