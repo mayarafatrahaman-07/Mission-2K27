@@ -220,3 +220,21 @@ function clean(r) {
   const q = r.set || {};
   ['target', 'neet', 'begin', 'backup'].forEach(k => { if (isD(q[k])) b.set[k] = q[k]; });
   b.set.setup
+ = !!q.setup;
+  return b;
+}
+</script>
+<script src="app2.js"></script>
+<script src="app3.js"></script>
+<script src="app4.js"></script>
+<script src="app5.js"></script>
+<script>
+(function () {
+  var bad = [2, 3, 4, 5].filter(function (n) { return !window['OWA' + n]; });
+  if (!bad.length) return;
+  var s = document.getElementById('splash');
+  if (s) s.innerHTML = '<div style="padding:24px;font-weight:700">Problem in: ' + bad.map(function (n) { return 'app' + n + '.js'; }).join(', ') + '<br><br>Fix the first one listed. If all four are listed, check the end of index.html.</div>';
+})();
+</script>
+</body>
+</html>
